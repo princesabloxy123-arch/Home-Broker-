@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B0F17" />
+      <stop offset="100%" stop-color="#131F33" />
+    </linearGradient>
+    <linearGradient id="lineGrad" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0EA5E9" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="104" fill="url(#bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="88" fill="none" stroke="#1E293B" stroke-width="6" />
+  <!-- Candlesticks -->
+  <line x1="132" y1="210" x2="132" y2="368" stroke="#EF4444" stroke-width="10" stroke-linecap="round" />
+  <rect x="112" y="242" width="40" height="88" rx="8" fill="#EF4444" />
+  <line x1="214" y1="168" x2="214" y2="340" stroke="#10B981" stroke-width="10" stroke-linecap="round" />
+  <rect x="194" y="196" width="40" height="106" rx="8" fill="#10B981" />
+  <line x1="296" y1="136" x2="296" y2="296" stroke="#10B981" stroke-width="10" stroke-linecap="round" />
+  <rect x="276" y="164" width="40" height="94" rx="8" fill="#10B981" />
+  <line x1="378" y1="96" x2="378" y2="246" stroke="#38BDF8" stroke-width="10" stroke-linecap="round" />
+  <rect x="358" y="120" width="40" height="92" rx="8" fill="#38BDF8" />
+  <!-- Signal Trend Line -->
+  <path d="M 96 364 L 184 302 L 266 254 L 386 132" fill="none" stroke="url(#lineGrad)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="386" cy="132" r="22" fill="#10B981" stroke="#0B0F17" stroke-width="8" />
+</svg>

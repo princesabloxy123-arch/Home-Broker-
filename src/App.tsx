@@ -37,6 +37,7 @@ import { getExitAlertState, OperationChartCanvas } from './components/OperationC
 import { ForexRobotPanel } from './components/ForexRobotPanel';
 import { OperationsLedgerView } from './components/OperationsLedgerView';
 import { AccountDerivView } from './components/AccountDerivView';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import {
   ArrowDownRight,
   ArrowLeft,
@@ -785,6 +786,8 @@ export function App() {
               </button>
             </div>
 
+            <PWAInstallButton />
+
             <button
               type="button"
               onClick={() => void handleSignOut()}
@@ -1292,6 +1295,7 @@ export function App() {
           </div>
         )}
       </main>
+      <OfflineIndicator />
     </div>
   );
 }

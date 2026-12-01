@@ -12,6 +12,7 @@ import {
   LogOut,
   Clock,
 } from 'lucide-react';
+import { OfflineIndicator, PWAInstallButton } from './PWAControls';
 
 interface LockedAccessInfo {
   email: string | null;
@@ -249,7 +250,12 @@ export const ClientAuthGate: React.FC<ClientAuthGateProps> = ({
         >
           {loading ? 'Autenticando cliente...' : 'Entrar com Google na Mesa Forex'}
         </button>
+
+        <div className="flex justify-center">
+          <PWAInstallButton />
+        </div>
       </div>
+      <OfflineIndicator />
     </div>
   );
 };
