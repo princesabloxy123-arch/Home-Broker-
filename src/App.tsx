@@ -26,12 +26,12 @@ import {
   ClientAccessStatus,
   DerivConnectionState,
   DerivSymbolInfo,
-  ForexOptionSpec,
   ForexRobotConfig,
   IntelligenceId,
   TickPoint,
   TradeOperationRecord,
 } from './types/trading';
+import { browserDerivEngine } from './services/browserForexEngine';
 import { ClientAuthGate } from './components/ClientAuthGate';
 import { OperationChartCanvas } from './components/OperationChartCanvas';
 import { ForexRobotPanel } from './components/ForexRobotPanel';
@@ -48,167 +48,7 @@ import {
 } from 'lucide-react';
 
 type WorkspaceTab = 'mesa' | 'robo' | 'resultados' | 'conta';
-
-const FALLBACK_FOREX_OPTIONS: ForexOptionSpec[] = [
-  {
-    id: 'scalping_pip',
-    name: 'Scalping Pip Rápido',
-    tagline: 'Ganhos curtos de alta frequência',
-    description: 'Captura micro-impulsos consecutivos com saída ágil ao atingir o alvo.',
-    defaultTakeProfitPct: 10,
-    defaultStopLossPct: 8,
-    defaultDurationTicks: 6,
-    recommendedIntelligences: ['valkyrie_flow', 'nexus_volatility', 'apex_exit', 'aegis_risk'],
-  },
-  {
-    id: 'trend_breakout',
-    name: 'Tendência Macro & Rompimento',
-    tagline: 'Acompanha rompimento direcional forte',
-    description: 'Opera a favor da quebra de máxima ou mínima do canal.',
-    defaultTakeProfitPct: 18,
-    defaultStopLossPct: 12,
-    defaultDurationTicks: 10,
-    recommendedIntelligences: ['sentinel_trend', 'atlas_breakout', 'chronos_candle', 'aegis_risk'],
-  },
-  {
-    id: 'london_ny_reversal',
-    name: 'Reversão Londres / Nova York',
-    tagline: 'Retorno após esticamento extremo',
-    description: 'Identifica exaustão de movimento e entra na virada de fluxo.',
-    defaultTakeProfitPct: 14,
-    defaultStopLossPct: 9,
-    defaultDurationTicks: 8,
-    recommendedIntelligences: ['chronos_candle', 'orion_pullback', 'aegis_risk', 'apex_exit'],
-  },
-  {
-    id: 'ema_pullback',
-    name: 'Pullback de Média Móvel (EMA)',
-    tagline: 'Entrada na retomada da tendência',
-    description: 'Aguarda recuo curto até a EMA rápida e dispara na continuação.',
-    defaultTakeProfitPct: 15,
-    defaultStopLossPct: 10,
-    defaultDurationTicks: 9,
-    recommendedIntelligences: ['sentinel_trend', 'orion_pullback', 'valkyrie_flow', 'apex_exit'],
-  },
-  {
-    id: 'volatility_breakout',
-    name: 'Breakout de Sessão & Volatilidade',
-    tagline: 'Explosão de liquidez e amplitude',
-    description: 'Filtra mercados laterais e autoriza operação quando o preço acelera.',
-    defaultTakeProfitPct: 20,
-    defaultStopLossPct: 12,
-    defaultDurationTicks: 8,
-    recommendedIntelligences: ['nexus_volatility', 'atlas_breakout', 'valkyrie_flow', 'aegis_risk'],
-  },
-  {
-    id: 'smart_trailing',
-    name: 'Trailing Stop Inteligente (WIN)',
-    tagline: 'Trava o lucro progressivamente',
-    description: 'Sobe o piso de saída conforme o lucro avança para travar o WIN.',
-    defaultTakeProfitPct: 22,
-    defaultStopLossPct: 9,
-    defaultDurationTicks: 10,
-    recommendedIntelligences: ['sentinel_trend', 'aegis_risk', 'apex_exit', 'chronos_candle'],
-  },
-];
-
-function createFallbackSnapshot(): BrokerSnapshot {
-  return {
-    deriv: {
-      wsConnected: false,
-      authorized: false,
-      authStatus: 'authorizing',
-      authMessage: 'Aguardando conexão com o servidor de operações Deriv...',
-      email: '',
-      accountId: '',
-      appId: '',
-      tokenMasked: 'Conectando...',
-      activeLoginId: '',
-      activeMode: 'demo',
-      demoBalance: 0,
-      realBalance: 0,
-      accounts: [],
-      autoReconnect: true,
-      lastSyncEpoch: Math.floor(Date.now() / 1000),
-      openPositionsCount: 0,
-      lastOrderError: null,
-    },
-    robotConfig: {
-      forexOptionId: 'scalping_pip',
-      symbol: 'R_100',
-      stakeUsd: 5,
-      multiplierValue: 100,
-      durationTicks: 10,
-      takeProfitPct: 12,
-      stopLossPct: 10,
-      autoRunning: false,
-      activeIntelligenceIds: [
-        'sentinel_trend',
-        'valkyrie_flow',
-        'chronos_candle',
-        'aegis_risk',
-        'atlas_breakout',
-        'orion_pullback',
-        'nexus_volatility',
-        'apex_exit',
-      ],
-      contractEngine: 'multiplier',
-    },
-    forexOptions: FALLBACK_FOREX_OPTIONS,
-    activeOperation: null,
-    operations: [],
-    ticks: [],
-    candles: [],
-    symbols: [
-      {
-        symbol: 'R_100',
-        displayName: 'Volatility 100 Index',
-        market: 'synthetic_index',
-        marketDisplay: 'Índices Sintéticos',
-        submarket: 'random_index',
-        submarketDisplay: 'Volatility',
-        exchangeOpen: true,
-        pip: 0.01,
-      },
-      {
-        symbol: 'frxEURUSD',
-        displayName: 'EUR/USD',
-        market: 'forex',
-        marketDisplay: 'Forex',
-        submarket: 'major_pairs',
-        submarketDisplay: 'Pares Principais',
-        exchangeOpen: true,
-        pip: 0.0001,
-      },
-    ],
-    telemetry: {
-      forexOptionId: 'scalping_pip',
-      forexOptionName: 'Scalping Pip Rápido',
-      consensusSignal: 'AGUARDANDO',
-      consensusStrengthPct: 0,
-      enabledCount: 8,
-      callVotes: 0,
-      putVotes: 0,
-      neutralVotes: 8,
-      emaFast: 0,
-      emaSlow: 0,
-      channelHigh: 0,
-      channelLow: 0,
-      volatilityPipSpan: 0,
-      lastDecisionNote: 'Aguardando fluxo de ticks do servidor Deriv.',
-      intelligences: [
-        { id: 'sentinel_trend', name: 'Sentinel Trend', role: 'Tendência Macro', description: 'EMA 5/14', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
-        { id: 'valkyrie_flow', name: 'Valkyrie Flow', role: 'Fluxo de Liquidez', description: 'Pressão de ticks', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
-        { id: 'chronos_candle', name: 'Chronos Candle', role: 'Leitura de Velas', description: 'Corpo e pavios', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
-        { id: 'aegis_risk', name: 'Aegis Risk', role: 'Escudo Anti-Loss', description: 'Proteção de stop', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
-        { id: 'atlas_breakout', name: 'Atlas Breakout', role: 'Rompimento', description: 'Canal de 8 ticks', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
-        { id: 'orion_pullback', name: 'Orion Pullback', role: 'Pullback', description: 'Recuo na média', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
-        { id: 'nexus_volatility', name: 'Nexus Volatility', role: 'Volatilidade', description: 'Filtro de spread', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
-        { id: 'apex_exit', name: 'Apex Exit', role: 'Realização WIN', description: 'Trailing stop', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
-      ],
-    },
-  };
-}
+type TransportMode = 'server' | 'browser';
 
 function formatPrice(p: number): string {
   if (!Number.isFinite(p) || p === 0) return '—';
@@ -238,14 +78,16 @@ export function App() {
   const [trialNoticeDismissed, setTrialNoticeDismissed] = useState(false);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('mesa');
-  const [snapshot, setSnapshot] = useState<BrokerSnapshot>(() => createFallbackSnapshot());
-  const [backendAvailable, setBackendAvailable] = useState(true);
+  const [transportMode, setTransportMode] = useState<TransportMode>('server');
+  const [snapshot, setSnapshot] = useState<BrokerSnapshot>(() => browserDerivEngine.getSnapshot());
   const [cloudOperations, setCloudOperations] = useState<TradeOperationRecord[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
   const [lastClosedNotice, setLastClosedNotice] = useState<TradeOperationRecord | null>(null);
 
   const userRef = useRef<User | null>(null);
   userRef.current = user;
+  const transportModeRef = useRef<TransportMode>('server');
+  transportModeRef.current = transportMode;
 
   // 1. Firebase Client Authentication State
   useEffect(() => {
@@ -269,42 +111,44 @@ export function App() {
     return () => clearInterval(timer);
   }, [user?.uid]);
 
-  // 3. Load initial broker state & open live WebSocket (non-blocking if static host)
+  // 3. Connect to Node Backend (/api/state + /ws) OR seamlessly fall back to Direct Browser Deriv WebSocket
   useEffect(() => {
     let ws: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let disposed = false;
 
-    const loadHttp = async () => {
-      try {
-        const res = await fetch('/api/state');
-        const contentType = res.headers.get('content-type') || '';
-        if (res.ok && contentType.includes('application/json')) {
-          const data = (await res.json()) as BrokerSnapshot;
-          if (!disposed) {
-            setSnapshot(data);
-            setBackendAvailable(true);
+    const activateBrowserDirectMode = () => {
+      if (disposed) return;
+      setTransportMode('browser');
+      browserDerivEngine.setCallbacks(
+        (nextSnap) => {
+          if (!disposed && transportModeRef.current === 'browser') {
+            setSnapshot(nextSnap);
           }
-        } else if (!disposed) {
-          setBackendAvailable(false);
+        },
+        (closed) => {
+          if (disposed) return;
+          setLastClosedNotice(closed);
+          if (userRef.current) {
+            void persistTradeOperation(userRef.current.uid, closed).catch(() => {});
+          }
         }
-      } catch {
-        if (!disposed) setBackendAvailable(false);
-      }
+      );
+      browserDerivEngine.start();
     };
 
-    const connectWs = () => {
+    const connectServerWs = () => {
       try {
         const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         ws = new WebSocket(`${proto}//${window.location.host}/ws`);
 
         ws.onmessage = (evt) => {
+          if (disposed || transportModeRef.current !== 'server') return;
           try {
             const msg = JSON.parse(evt.data);
             const { type, payload } = msg;
 
             if (type === 'snapshot') {
-              setBackendAvailable(true);
               setSnapshot(payload as BrokerSnapshot);
               return;
             }
@@ -361,22 +205,46 @@ export function App() {
         };
 
         ws.onclose = () => {
-          if (!disposed) {
-            reconnectTimer = setTimeout(connectWs, 4000);
+          if (!disposed && transportModeRef.current === 'server') {
+            reconnectTimer = setTimeout(connectServerWs, 3500);
           }
         };
       } catch {
-        // Ignore WS failure on static host
+        activateBrowserDirectMode();
       }
     };
 
-    void loadHttp();
-    connectWs();
+    const probeServer = async (attempt = 1): Promise<void> => {
+      try {
+        const res = await fetch('/api/state');
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          const data = (await res.json()) as BrokerSnapshot;
+          if (!disposed) {
+            setTransportMode('server');
+            setSnapshot(data);
+            connectServerWs();
+          }
+          return;
+        }
+        // Non-JSON / 404 means static hosting (e.g. Vercel): switch immediately to Direct Deriv WebSocket
+        activateBrowserDirectMode();
+      } catch {
+        if (attempt < 2 && !disposed) {
+          setTimeout(() => void probeServer(attempt + 1), 1200);
+        } else {
+          activateBrowserDirectMode();
+        }
+      }
+    };
+
+    void probeServer();
 
     return () => {
       disposed = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       ws?.close();
+      browserDerivEngine.stop();
     };
   }, []);
 
@@ -394,7 +262,6 @@ export function App() {
 
     let unsubAdmin: (() => void) | undefined;
 
-    // Timeout guard so UI never hangs indefinitely during Firestore handshake
     const timeoutGuard = setTimeout(() => {
       if (cancelled) return;
       setClientAccess((prev) => {
@@ -416,7 +283,6 @@ export function App() {
       });
     }, 7000);
 
-    // Subscribe to real-time access immediately
     const unsubAccess = subscribeClientAccess(
       user,
       (rec) => {
@@ -429,9 +295,7 @@ export function App() {
             (list) => {
               if (!cancelled) setAdminClients(list);
             },
-            () => {
-              // Ignore transient list errors
-            }
+            () => {}
           );
         }
       },
@@ -441,12 +305,11 @@ export function App() {
         setAccessSyncError(
           err.message.includes('offline')
             ? 'Cliente sem conexão com o banco de dados. Verifique sua internet.'
-            : 'Não foi possível validar seu acesso no banco de dados. Confirme se seu e-mail está verificado ou tente novamente.'
+            : 'Não foi possível validar seu acesso no banco de dados. Tente novamente.'
         );
       }
     );
 
-    // Ensure profile & 2h trial doc exists (resolves directly into clientAccess as well)
     void ensureClientProfileDocs(user, mode, sym)
       .then((rec) => {
         if (cancelled) return;
@@ -487,6 +350,13 @@ export function App() {
     void loadClientRobotConfig(user.uid)
       .then((savedCfg) => {
         if (cancelled || !savedCfg) return;
+        if (transportModeRef.current === 'browser') {
+          browserDerivEngine.updateConfig(savedCfg);
+          if (savedCfg.symbol) {
+            void browserDerivEngine.subscribeSymbol(savedCfg.symbol);
+          }
+          return;
+        }
         void fetch('/api/robot/config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -519,7 +389,6 @@ export function App() {
     };
   }, [user?.uid, accessRetryCounter]);
 
-  // Compute 2-hour trial status & lock condition
   const remainingTrialMs = useMemo(() => {
     if (!clientAccess) return TRIAL_DURATION_MS;
     return Math.max(0, clientAccess.trialStartedAtMs + TRIAL_DURATION_MS - nowMs);
@@ -533,16 +402,19 @@ export function App() {
     return null;
   }, [user, clientAccess, remainingTrialMs]);
 
-  // Automatically stop robot if 2-hour window expires
   useEffect(() => {
     if (lockReason && snapshot.robotConfig.autoRunning) {
-      void fetch('/api/robot/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ autoRunning: false }),
-      }).catch(() => {});
+      if (transportMode === 'browser') {
+        browserDerivEngine.updateConfig({ autoRunning: false });
+      } else {
+        void fetch('/api/robot/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ autoRunning: false }),
+        }).catch(() => {});
+      }
     }
-  }, [lockReason, snapshot.robotConfig.autoRunning]);
+  }, [lockReason, snapshot.robotConfig.autoRunning, transportMode]);
 
   const handleGoogleSignIn = async () => {
     setAuthLoading(true);
@@ -587,77 +459,94 @@ export function App() {
     }
   ) => {
     setActionError(null);
-    try {
-      const res = await fetch('/api/robot/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch),
-      });
-      const data = await res.json();
-      if (data.ok && user) {
-        await saveClientRobotConfig(user.uid, data.robotConfig as ForexRobotConfig);
-      }
-    } catch {
-      setActionError('Servidor de operações indisponível neste endereço.');
+    if (transportMode === 'browser') {
+      const updated = browserDerivEngine.updateConfig(patch);
+      if (user) await saveClientRobotConfig(user.uid, updated);
+      return;
+    }
+    const res = await fetch('/api/robot/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    const data = await res.json();
+    if (data.ok && user) {
+      await saveClientRobotConfig(user.uid, data.robotConfig as ForexRobotConfig);
     }
   };
 
   const toggleIntelligence = async (intelligenceId: IntelligenceId, enabled: boolean) => {
     setActionError(null);
-    try {
-      const res = await fetch('/api/robot/intelligences/toggle', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ intelligenceId, enabled }),
-      });
-      const data = await res.json();
-      if (data.ok && user) {
-        await saveClientRobotConfig(user.uid, data.robotConfig as ForexRobotConfig);
-      }
-    } catch {
-      setActionError('Servidor de operações indisponível neste endereço.');
+    if (transportMode === 'browser') {
+      const updated = browserDerivEngine.toggleIntelligence(intelligenceId, enabled);
+      if (user) await saveClientRobotConfig(user.uid, updated);
+      return;
+    }
+    const res = await fetch('/api/robot/intelligences/toggle', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intelligenceId, enabled }),
+    });
+    const data = await res.json();
+    if (data.ok && user) {
+      await saveClientRobotConfig(user.uid, data.robotConfig as ForexRobotConfig);
     }
   };
 
   const handleManualAction = async (action: 'CALL' | 'PUT' | 'EXIT') => {
     setActionError(null);
-    try {
-      const res = await fetch('/api/trade/manual', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
-      });
-      const data = await res.json();
-      if (!data.ok) {
-        setActionError(data.error || 'Falha ao enviar ordem.');
+    if (transportMode === 'browser') {
+      if (action === 'EXIT') {
+        const closed = await browserDerivEngine.closeActiveOperation('Saída manual executada pelo cliente');
+        if (!closed) setActionError('Nenhuma operação ativa para encerrar.');
+      } else {
+        const res = await browserDerivEngine.openOperation(action);
+        if (!res.ok) setActionError(res.error || 'Falha ao enviar ordem.');
       }
-    } catch {
-      setActionError('Servidor de operações indisponível neste endereço.');
+      return;
+    }
+    const res = await fetch('/api/trade/manual', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      setActionError(data.error || 'Falha ao enviar ordem.');
     }
   };
 
   const handleChangeSymbol = async (symbol: string) => {
     setActionError(null);
-    try {
-      const res = await fetch('/api/deriv/symbol', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbol }),
-      });
-      const data = await res.json();
-      if (data.ok && user) {
-        await saveClientRobotConfig(user.uid, data.robotConfig as ForexRobotConfig);
-      }
-    } catch {
-      setActionError('Servidor de operações indisponível neste endereço.');
+    if (transportMode === 'browser') {
+      await browserDerivEngine.subscribeSymbol(symbol);
+      if (user) await saveClientRobotConfig(user.uid, browserDerivEngine.getSnapshot().robotConfig);
+      return;
+    }
+    const res = await fetch('/api/deriv/symbol', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol }),
+    });
+    const data = await res.json();
+    if (data.ok && user) {
+      await saveClientRobotConfig(user.uid, data.robotConfig as ForexRobotConfig);
     }
   };
 
   const handleRefreshAccounts = async () => {
+    if (transportMode === 'browser') {
+      await browserDerivEngine.refreshAccounts();
+      return;
+    }
     await fetch('/api/deriv/refresh-accounts', { method: 'POST' });
   };
 
   const handleSwitchMode = async (mode: 'demo' | 'real') => {
+    if (transportMode === 'browser') {
+      await browserDerivEngine.switchMode(mode);
+      return;
+    }
     await fetch('/api/deriv/switch-mode', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -666,6 +555,10 @@ export function App() {
   };
 
   const handleUpdateDerivToken = async (token: string, appId?: string) => {
+    if (transportMode === 'browser') {
+      await browserDerivEngine.connectWithToken(token, appId);
+      return;
+    }
     const res = await fetch('/api/deriv/connect', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -676,7 +569,11 @@ export function App() {
   };
 
   const handleClearOperations = async () => {
-    await fetch('/api/operations/clear', { method: 'POST' }).catch(() => {});
+    if (transportMode === 'browser') {
+      browserDerivEngine.clearOperations();
+    } else {
+      await fetch('/api/operations/clear', { method: 'POST' }).catch(() => {});
+    }
     if (user) {
       await clearClientOperations(user.uid);
     }
@@ -759,7 +656,6 @@ export function App() {
     );
   }
 
-  // Return to initial screen with Lock Screen when 2-hour trial expires or blocked
   if (lockReason) {
     return (
       <ClientAuthGate
@@ -853,9 +749,18 @@ export function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-8 py-6 space-y-6">
-        {!backendAvailable && (
-          <div className="rounded-xl border border-slate-700 bg-[#111827] px-4 py-3 text-xs text-slate-300">
-            Motor de ordens Deriv não detectado neste endereço estático. Para operar em tempo real com sua API e Token Deriv conectados, utilize o servidor completo da plataforma.
+        {transportMode === 'browser' && !deriv.authorized && (
+          <div className="rounded-xl border border-sky-500/30 bg-[#111827] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <span className="text-slate-300">
+              <strong className="text-white">Feed ao vivo Deriv ativo:</strong> gráfico, robô único e inteligências funcionando em tempo real. Para enviar ordens reais na sua conta Deriv, informe seu Token na aba{' '}
+              <button
+                type="button"
+                onClick={() => setActiveTab('conta')}
+                className="text-sky-400 underline hover:text-sky-300 cursor-pointer"
+              >
+                Conta & API
+              </button>.
+            </span>
           </div>
         )}
 
