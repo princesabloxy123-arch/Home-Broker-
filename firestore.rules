@@ -1,0 +1,203 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'pricianeoliveira32@gmail.com'
+      );
+    }
+
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'preferredMode', 'activeSymbol',
+          'accessStatus', 'trialStartedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'preferredMode', 'activeSymbol',
+          'accessStatus', 'trialStartedAt', 'accessApprovedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.preferredMode is string && (data.preferredMode == 'demo' || data.preferredMode == 'real')
+        && data.activeSymbol is string && data.activeSymbol.size() >= 2 && data.activeSymbol.size() <= 32
+        && data.activeSymbol.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.accessStatus is string && data.accessStatus in ['trial', 'approved', 'blocked']
+        && data.trialStartedAt is timestamp
+        && (!('accessApprovedAt' in data) || data.accessApprovedAt == null || data.accessApprovedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRobotConfig(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'forexOptionId', 'symbol', 'stakeUsd', 'multiplierValue',
+          'durationTicks', 'takeProfitPct', 'stopLossPct', 'autoRunning',
+          'activeIntelligenceIds', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'forexOptionId', 'symbol', 'stakeUsd', 'multiplierValue',
+          'durationTicks', 'takeProfitPct', 'stopLossPct', 'autoRunning',
+          'activeIntelligenceIds', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.forexOptionId is string && data.forexOptionId in [
+          'scalping_pip', 'trend_breakout', 'london_ny_reversal',
+          'ema_pullback', 'volatility_breakout', 'smart_trailing'
+        ]
+        && data.symbol is string && data.symbol.size() >= 2 && data.symbol.size() <= 32
+        && data.symbol.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.stakeUsd is number && data.stakeUsd >= 0.35 && data.stakeUsd <= 50000
+        && data.multiplierValue is number && data.multiplierValue >= 10 && data.multiplierValue <= 1000
+        && data.durationTicks is number && data.durationTicks >= 1 && data.durationTicks <= 100
+        && data.takeProfitPct is number && data.takeProfitPct >= 0.5 && data.takeProfitPct <= 500
+        && data.stopLossPct is number && data.stopLossPct >= 0.5 && data.stopLossPct <= 100
+        && data.autoRunning is bool
+        && data.activeIntelligenceIds is list && data.activeIntelligenceIds.size() <= 16
+        && (data.activeIntelligenceIds.size() == 0 || data.activeIntelligenceIds[0] is string)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTradeOperation(data, opId, userId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'symbol', 'forexOptionId', 'forexOptionName', 'direction',
+          'stakeUsd', 'entryPrice', 'exitPrice', 'pnlUsd', 'outcome', 'exitReason',
+          'activeIntelligences', 'accountMode', 'isRealDerivContract', 'entryAt', 'exitAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'symbol', 'forexOptionId', 'forexOptionName', 'direction',
+          'stakeUsd', 'entryPrice', 'exitPrice', 'pnlUsd', 'outcome', 'exitReason',
+          'activeIntelligences', 'accountMode', 'isRealDerivContract', 'contractId',
+          'entryAt', 'exitAt', 'createdAt'
+        ])
+        && data.id is string && data.id == opId && isValidId(data.id)
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.symbol is string && data.symbol.size() >= 2 && data.symbol.size() <= 32
+        && data.forexOptionId is string && data.forexOptionId.size() >= 2 && data.forexOptionId.size() <= 64
+        && data.forexOptionName is string && data.forexOptionName.size() >= 2 && data.forexOptionName.size() <= 100
+        && data.direction is string && (data.direction == 'CALL' || data.direction == 'PUT')
+        && data.stakeUsd is number && data.stakeUsd >= 0.35 && data.stakeUsd <= 50000
+        && data.entryPrice is number && data.exitPrice is number && data.pnlUsd is number
+        && data.outcome is string && (data.outcome == 'win' || data.outcome == 'loss')
+        && data.exitReason is string && data.exitReason.size() >= 1 && data.exitReason.size() <= 240
+        && data.activeIntelligences is list && data.activeIntelligences.size() <= 16
+        && (data.activeIntelligences.size() == 0 || data.activeIntelligences[0] is string)
+        && data.accountMode is string && (data.accountMode == 'demo' || data.accountMode == 'real')
+        && data.isRealDerivContract is bool
+        && (!('contractId' in data) || data.contractId is number)
+        && data.entryAt is number && data.exitAt is number
+        && data.createdAt is timestamp;
+    }
+
+    match /test/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && docId == 'connection';
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidUserPublic(incoming(), userId)
+        && (incoming().accessStatus == 'trial' || isAdmin())
+        && incoming().trialStartedAt == request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidUserPublic(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'preferredMode', 'activeSymbol',
+            'accessStatus', 'trialStartedAt', 'accessApprovedAt', 'updatedAt'
+          ]))
+          || (isOwner(userId) && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredMode', 'activeSymbol', 'updatedAt'])
+            || (!('trialStartedAt' in existing())
+              && incoming().accessStatus == 'trial'
+              && incoming().trialStartedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'preferredMode', 'activeSymbol',
+                'accessStatus', 'trialStartedAt', 'updatedAt'
+              ]))
+          ))
+        );
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'info' && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(docId) && docId == 'info' && isOwner(userId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) && docId == 'info' && (isOwner(userId) || isAdmin())
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+      }
+
+      match /robotConfig/{configId} {
+        allow get: if isValidId(userId) && isValidId(configId) && configId == 'main' && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(configId) && configId == 'main' && isOwner(userId)
+          && isValidRobotConfig(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(configId) && configId == 'main' && (isOwner(userId) || isAdmin())
+          && isValidRobotConfig(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'forexOptionId', 'symbol', 'stakeUsd', 'multiplierValue',
+            'durationTicks', 'takeProfitPct', 'stopLossPct', 'autoRunning',
+            'activeIntelligenceIds', 'updatedAt'
+          ]);
+      }
+
+      match /operations/{operationId} {
+        allow get: if isValidId(userId) && isValidId(operationId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(operationId) && isOwner(userId)
+          && isValidTradeOperation(incoming(), operationId, userId)
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(operationId) && (isOwner(userId) || isAdmin());
+      }
+    }
+  }
+}

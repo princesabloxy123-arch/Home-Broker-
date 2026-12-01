@@ -1,0 +1,269 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public operational preferences for an authenticated trading client.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "preferredMode": {
+          "type": "string",
+          "enum": ["demo", "real"]
+        },
+        "activeSymbol": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "accessStatus": {
+          "type": "string",
+          "enum": ["trial", "approved", "blocked"]
+        },
+        "trialStartedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "accessApprovedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "preferredMode", "activeSymbol", "accessStatus", "trialStartedAt", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII record for a trading client.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "RobotConfigDoc": {
+      "title": "RobotConfigDoc",
+      "description": "Single Forex Robot and named agent intelligences configuration per client.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "forexOptionId": {
+          "type": "string",
+          "enum": [
+            "scalping_pip",
+            "trend_breakout",
+            "london_ny_reversal",
+            "ema_pullback",
+            "volatility_breakout",
+            "smart_trailing"
+          ]
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "stakeUsd": {
+          "type": "number"
+        },
+        "multiplierValue": {
+          "type": "number"
+        },
+        "durationTicks": {
+          "type": "number"
+        },
+        "takeProfitPct": {
+          "type": "number"
+        },
+        "stopLossPct": {
+          "type": "number"
+        },
+        "autoRunning": {
+          "type": "boolean"
+        },
+        "activeIntelligenceIds": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "forexOptionId",
+        "symbol",
+        "stakeUsd",
+        "multiplierValue",
+        "durationTicks",
+        "takeProfitPct",
+        "stopLossPct",
+        "autoRunning",
+        "activeIntelligenceIds",
+        "updatedAt"
+      ]
+    },
+    "TradeOperationDoc": {
+      "title": "TradeOperationDoc",
+      "description": "Persisted entry and exit result record for an executed Forex operation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "forexOptionId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "forexOptionName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["CALL", "PUT"]
+        },
+        "stakeUsd": {
+          "type": "number"
+        },
+        "entryPrice": {
+          "type": "number"
+        },
+        "exitPrice": {
+          "type": "number"
+        },
+        "pnlUsd": {
+          "type": "number"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["win", "loss"]
+        },
+        "exitReason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "activeIntelligences": {
+          "type": "array"
+        },
+        "accountMode": {
+          "type": "string",
+          "enum": ["demo", "real"]
+        },
+        "isRealDerivContract": {
+          "type": "boolean"
+        },
+        "contractId": {
+          "type": "number"
+        },
+        "entryAt": {
+          "type": "number"
+        },
+        "exitAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "symbol",
+        "forexOptionId",
+        "forexOptionName",
+        "direction",
+        "stakeUsd",
+        "entryPrice",
+        "exitPrice",
+        "pnlUsd",
+        "outcome",
+        "exitReason",
+        "activeIntelligences",
+        "accountMode",
+        "isRealDerivContract",
+        "entryAt",
+        "exitAt",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Client operational profile without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Isolated client PII document (email)."
+    },
+    "/users/{userId}/robotConfig/{configId}": {
+      "schema": { "$ref": "#/entities/RobotConfigDoc" },
+      "description": "Client saved Single Forex Robot settings and active named agent intelligences."
+    },
+    "/users/{userId}/operations/{operationId}": {
+      "schema": { "$ref": "#/entities/TradeOperationDoc" },
+      "description": "Immutable client trade operation entry/exit results ledger."
+    }
+  }
+}

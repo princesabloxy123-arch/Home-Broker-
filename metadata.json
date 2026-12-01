@@ -1,0 +1,8 @@
+{
+  "name": "RN Home Broker 3",
+  "description": "Plataforma de operação trade integrada à Deriv com dupla visualização de gráficos, barreira de fogo pós-entrada, projeção de 1-3 pulsos e três robôs unificados.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
