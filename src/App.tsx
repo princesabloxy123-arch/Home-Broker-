@@ -39,6 +39,7 @@ import { OperationsLedgerView } from './components/OperationsLedgerView';
 import { AccountDerivView } from './components/AccountDerivView';
 import {
   ArrowDownRight,
+  ArrowLeft,
   ArrowUpRight,
   BellRing,
   Clock,
@@ -697,13 +698,30 @@ export function App() {
   return (
     <div className="min-h-screen bg-[#0B0F17] text-slate-100 flex flex-col">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 bg-[#0B0F17]/95 backdrop-blur border-b border-slate-800 px-4 lg:px-8 h-16 flex items-center justify-between gap-8">
-        <div className="flex items-center gap-8 min-w-0">
-          <span className="text-base font-bold tracking-tight text-white whitespace-nowrap">
-            RN Forex Desk
-          </span>
+      <header className="sticky top-0 z-30 bg-[#0B0F17]/95 backdrop-blur border-b border-slate-800 px-4 lg:px-8 py-2.5 lg:py-0">
+        <div className="max-w-7xl mx-auto flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 lg:gap-6 lg:h-16">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab('mesa')}
+              className="text-base font-bold tracking-tight text-white whitespace-nowrap hover:text-sky-300 transition-colors cursor-pointer"
+            >
+              RN Forex Desk
+            </button>
 
-          <nav className="flex items-center gap-1 sm:gap-2 overflow-x-auto">
+            {activeTab !== 'mesa' && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('mesa')}
+                className="lg:hidden px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1 whitespace-nowrap cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Voltar
+              </button>
+            )}
+          </div>
+
+          <nav className="order-3 lg:order-2 w-full lg:w-auto flex items-center gap-1 sm:gap-2 overflow-x-auto pb-0.5 lg:pb-0">
             {(
               [
                 { id: 'mesa', label: 'Mesa Forex' },
@@ -726,57 +744,57 @@ export function App() {
               </button>
             ))}
           </nav>
-        </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          {isTrialUser && (
-            <div
-              title="Tempo restante do acesso de 2 horas"
-              className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111827] border border-amber-500/40 text-xs font-mono text-amber-300"
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>{formatCountdown(remainingTrialMs)}</span>
+          <div className="order-2 lg:order-3 flex items-center gap-2 sm:gap-3 shrink-0">
+            {isTrialUser && (
+              <div
+                title="Tempo restante do acesso de 2 horas"
+                className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111827] border border-amber-500/40 text-xs font-mono text-amber-300"
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>{formatCountdown(remainingTrialMs)}</span>
+              </div>
+            )}
+
+            <div className="flex items-center rounded-lg bg-[#111827] border border-slate-800 p-0.5 text-xs gap-0.5">
+              <button
+                type="button"
+                disabled={Boolean(activeOperation)}
+                onClick={() => void handleSwitchMode('demo')}
+                className={`px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer disabled:opacity-60 flex items-center gap-1 ${
+                  deriv.activeMode === 'demo'
+                    ? 'bg-sky-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <span>DEMO</span>
+                <span className="font-mono">${demoEquity.toFixed(2)}</span>
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(activeOperation)}
+                onClick={() => void handleSwitchMode('real')}
+                className={`px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer disabled:opacity-60 flex items-center gap-1 ${
+                  deriv.activeMode === 'real'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <span>REAL</span>
+                <span className="font-mono">${realEquity.toFixed(2)}</span>
+              </button>
             </div>
-          )}
 
-          <div className="flex items-center rounded-lg bg-[#111827] border border-slate-800 p-0.5 text-xs gap-0.5">
             <button
               type="button"
-              disabled={Boolean(activeOperation)}
-              onClick={() => void handleSwitchMode('demo')}
-              className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer disabled:opacity-60 flex items-center gap-1.5 ${
-                deriv.activeMode === 'demo'
-                  ? 'bg-sky-600 text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
+              onClick={() => void handleSignOut()}
+              title={user.email || 'Sair'}
+              className="px-2.5 py-1.5 rounded-lg bg-[#111827] border border-slate-800 hover:border-slate-600 text-xs text-slate-300 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
-              <span>DEMO</span>
-              <span className="font-mono">${demoEquity.toFixed(2)}</span>
-            </button>
-            <button
-              type="button"
-              disabled={Boolean(activeOperation)}
-              onClick={() => void handleSwitchMode('real')}
-              className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer disabled:opacity-60 flex items-center gap-1.5 ${
-                deriv.activeMode === 'real'
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <span>REAL</span>
-              <span className="font-mono">${realEquity.toFixed(2)}</span>
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">{user.displayName?.split(' ')[0] || 'Cliente'}</span>
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => void handleSignOut()}
-            title={user.email || 'Sair'}
-            className="px-3 py-1.5 rounded-lg bg-[#111827] border border-slate-800 hover:border-slate-600 text-xs text-slate-300 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">{user.displayName?.split(' ')[0] || 'Cliente'}</span>
-          </button>
         </div>
       </header>
 
@@ -1214,6 +1232,22 @@ export function App() {
           </div>
         )}
 
+        {activeTab !== 'mesa' && (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[#111827] border border-slate-800 rounded-xl px-4 py-3">
+            <button
+              type="button"
+              onClick={() => setActiveTab('mesa')}
+              className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Voltar para Tela Principal (Mesa Forex)
+            </button>
+            <span className="text-xs text-slate-400">
+              Suas configurações são aplicadas automaticamente na operação
+            </span>
+          </div>
+        )}
+
         {activeTab === 'robo' && (
           <ForexRobotPanel
             robotConfig={robotConfig}
@@ -1243,6 +1277,19 @@ export function App() {
             onAdminChangeAccess={handleAdminChangeAccess}
             onSignOut={handleSignOut}
           />
+        )}
+
+        {activeTab !== 'mesa' && (
+          <div className="pt-2 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setActiveTab('mesa')}
+              className="px-5 py-2.5 rounded-lg bg-[#111827] border border-sky-500/50 hover:bg-sky-600 hover:border-sky-500 text-sky-300 hover:text-white text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Voltar para Tela Principal
+            </button>
+          </div>
         )}
       </main>
     </div>
