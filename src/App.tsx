@@ -33,13 +33,14 @@ import {
 } from './types/trading';
 import { browserDerivEngine } from './services/browserForexEngine';
 import { ClientAuthGate } from './components/ClientAuthGate';
-import { OperationChartCanvas } from './components/OperationChartCanvas';
+import { getExitAlertState, OperationChartCanvas } from './components/OperationChartCanvas';
 import { ForexRobotPanel } from './components/ForexRobotPanel';
 import { OperationsLedgerView } from './components/OperationsLedgerView';
 import { AccountDerivView } from './components/AccountDerivView';
 import {
   ArrowDownRight,
   ArrowUpRight,
+  BellRing,
   Clock,
   LogOut,
   Power,
@@ -87,7 +88,7 @@ export function App() {
   const userRef = useRef<User | null>(null);
   userRef.current = user;
   const transportModeRef = useRef<TransportMode>('server');
-  transportModeRef.current = transportMode;
+  const pendingSavedConfigRef = useRef<Partial<ForexRobotConfig> | null>(null);
 
   // 1. Firebase Client Authentication State
   useEffect(() => {
@@ -119,6 +120,7 @@ export function App() {
 
     const activateBrowserDirectMode = () => {
       if (disposed) return;
+      transportModeRef.current = 'browser';
       setTransportMode('browser');
       browserDerivEngine.setCallbacks(
         (nextSnap) => {
@@ -134,6 +136,13 @@ export function App() {
           }
         }
       );
+      if (pendingSavedConfigRef.current) {
+        const saved = pendingSavedConfigRef.current;
+        browserDerivEngine.updateConfig(saved);
+        if (saved.symbol) {
+          void browserDerivEngine.subscribeSymbol(saved.symbol);
+        }
+      }
       browserDerivEngine.start();
     };
 
@@ -221,6 +230,7 @@ export function App() {
         if (res.ok && contentType.includes('application/json')) {
           const data = (await res.json()) as BrokerSnapshot;
           if (!disposed) {
+            transportModeRef.current = 'server';
             setTransportMode('server');
             setSnapshot(data);
             connectServerWs();
@@ -350,6 +360,7 @@ export function App() {
     void loadClientRobotConfig(user.uid)
       .then((savedCfg) => {
         if (cancelled || !savedCfg) return;
+        pendingSavedConfigRef.current = savedCfg;
         if (transportModeRef.current === 'browser') {
           browserDerivEngine.updateConfig(savedCfg);
           if (savedCfg.symbol) {
@@ -675,9 +686,13 @@ export function App() {
   }
 
   const { deriv, robotConfig, forexOptions, activeOperation, ticks, candles, telemetry } = snapshot;
-  const activeBalance = deriv.activeMode === 'real' ? deriv.realBalance : deriv.demoBalance;
+  const demoEquity =
+    deriv.demoBalance + (activeOperation?.accountMode === 'demo' ? activeOperation.pnlUsd : 0);
+  const realEquity =
+    deriv.realBalance + (activeOperation?.accountMode === 'real' ? activeOperation.pnlUsd : 0);
   const lastQuote = ticks.length > 0 ? ticks[ticks.length - 1].quote : 0;
   const isTrialUser = !clientAccess.isAdmin && clientAccess.accessStatus === 'trial';
+  const orderExitNotice = getExitAlertState(activeOperation, lastClosedNotice, nowMs);
 
   return (
     <div className="min-h-screen bg-[#0B0F17] text-slate-100 flex flex-col">
@@ -724,16 +739,34 @@ export function App() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => void handleSwitchMode(deriv.activeMode === 'demo' ? 'real' : 'demo')}
-            className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#111827] border border-slate-800 hover:border-slate-700 text-xs cursor-pointer"
-          >
-            <span className="uppercase text-slate-400">{deriv.activeMode}</span>
-            <span className="font-mono font-semibold text-white">
-              ${activeBalance.toFixed(2)}
-            </span>
-          </button>
+          <div className="flex items-center rounded-lg bg-[#111827] border border-slate-800 p-0.5 text-xs gap-0.5">
+            <button
+              type="button"
+              disabled={Boolean(activeOperation)}
+              onClick={() => void handleSwitchMode('demo')}
+              className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer disabled:opacity-60 flex items-center gap-1.5 ${
+                deriv.activeMode === 'demo'
+                  ? 'bg-sky-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>DEMO</span>
+              <span className="font-mono">${demoEquity.toFixed(2)}</span>
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(activeOperation)}
+              onClick={() => void handleSwitchMode('real')}
+              className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer disabled:opacity-60 flex items-center gap-1.5 ${
+                deriv.activeMode === 'real'
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>REAL</span>
+              <span className="font-mono">${realEquity.toFixed(2)}</span>
+            </button>
+          </div>
 
           <button
             type="button"
@@ -839,7 +872,7 @@ export function App() {
                   </div>
                 </div>
 
-                <div className="rounded-lg overflow-hidden border border-slate-800/80">
+                <div>
                   <OperationChartCanvas
                     candles={candles}
                     ticks={ticks}
@@ -847,6 +880,7 @@ export function App() {
                     operations={mergedOperations}
                     telemetry={telemetry}
                     symbol={robotConfig.symbol}
+                    lastClosedNotice={lastClosedNotice}
                   />
                 </div>
               </div>
@@ -855,7 +889,7 @@ export function App() {
                 <div className="bg-[#111827] border border-slate-800 rounded-xl p-5 space-y-4">
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-semibold text-white uppercase tracking-wider">
-                      Controle do Robô Único
+                      Ordem de Compra e Venda
                     </h2>
                     <button
                       type="button"
@@ -872,6 +906,112 @@ export function App() {
                       {robotConfig.autoRunning ? 'Auto Ligado' : 'Auto Desligado'}
                     </button>
                   </div>
+
+                  {/* Seletor Direto na Tela: Patrimônio Demo ou Real */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={Boolean(activeOperation)}
+                      onClick={() => void handleSwitchMode('demo')}
+                      className={`rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer disabled:opacity-60 ${
+                        deriv.activeMode === 'demo'
+                          ? 'bg-sky-500/15 border-sky-500 text-white'
+                          : 'bg-[#0D131F] border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      }`}
+                    >
+                      <span className="text-[10px] uppercase tracking-wider block">
+                        Patrimônio Demo
+                      </span>
+                      <span className="font-mono text-sm font-semibold">
+                        ${demoEquity.toFixed(2)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(activeOperation)}
+                      onClick={() => void handleSwitchMode('real')}
+                      className={`rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer disabled:opacity-60 ${
+                        deriv.activeMode === 'real'
+                          ? 'bg-emerald-500/15 border-emerald-500 text-white'
+                          : 'bg-[#0D131F] border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      }`}
+                    >
+                      <span className="text-[10px] uppercase tracking-wider block">
+                        Patrimônio Real
+                      </span>
+                      <span className="font-mono text-sm font-semibold">
+                        ${realEquity.toFixed(2)}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Luz de Entrada na Ordem de Compra e Venda */}
+                  <div
+                    className={`rounded-lg border px-3 py-2.5 flex items-center gap-2.5 text-xs ${
+                      activeOperation
+                        ? activeOperation.direction === 'CALL'
+                          ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-200'
+                          : 'bg-rose-500/10 border-rose-500/40 text-rose-200'
+                        : telemetry.consensusSignal === 'CALL'
+                        ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200'
+                        : telemetry.consensusSignal === 'PUT'
+                        ? 'bg-rose-500/15 border-rose-500/50 text-rose-200'
+                        : 'bg-[#0D131F] border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    <span className="relative flex h-2.5 w-2.5 shrink-0">
+                      {(activeOperation || telemetry.consensusSignal !== 'AGUARDANDO') && (
+                        <span
+                          className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                            (activeOperation?.direction || telemetry.consensusSignal) === 'CALL'
+                              ? 'bg-emerald-400'
+                              : 'bg-rose-400'
+                          }`}
+                        />
+                      )}
+                      <span
+                        className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
+                          activeOperation
+                            ? activeOperation.direction === 'CALL'
+                              ? 'bg-emerald-500'
+                              : 'bg-rose-500'
+                            : telemetry.consensusSignal === 'CALL'
+                            ? 'bg-emerald-500'
+                            : telemetry.consensusSignal === 'PUT'
+                            ? 'bg-rose-500'
+                            : 'bg-slate-600'
+                        }`}
+                      />
+                    </span>
+                    <span className="font-medium leading-snug">
+                      {activeOperation
+                        ? `Ordem aberta em ${activeOperation.direction === 'CALL' ? 'COMPRA' : 'VENDA'} (${formatPrice(activeOperation.entryPrice)})`
+                        : telemetry.consensusSignal === 'CALL'
+                        ? `Luz de Entrada: Sinal de COMPRA (${telemetry.consensusStrengthPct}%)`
+                        : telemetry.consensusSignal === 'PUT'
+                        ? `Luz de Entrada: Sinal de VENDA (${telemetry.consensusStrengthPct}%)`
+                        : 'Luz de Entrada: Aguardando ponto ideal'}
+                    </span>
+                  </div>
+
+                  {/* Notificação de Saída na Ordem de Compra e Venda */}
+                  {orderExitNotice.phase !== 'none' && (
+                    <div
+                      className={`rounded-lg border px-3 py-2.5 flex items-start gap-2 text-xs ${
+                        orderExitNotice.tone === 'emerald'
+                          ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
+                          : orderExitNotice.tone === 'rose'
+                          ? 'bg-rose-500/15 border-rose-500/45 text-rose-200'
+                          : 'bg-amber-500/15 border-amber-500/45 text-amber-200'
+                      }`}
+                    >
+                      <BellRing className="w-4 h-4 shrink-0 mt-0.5 animate-pulse" />
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="font-semibold">{orderExitNotice.title}</div>
+                        <div className="text-[11px] opacity-90">{orderExitNotice.detail}</div>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-2 gap-3 text-xs">
                     <div className="bg-[#0D131F] border border-slate-800 rounded-lg p-3">
@@ -901,7 +1041,11 @@ export function App() {
                       type="button"
                       disabled={Boolean(activeOperation)}
                       onClick={() => void handleManualAction('CALL')}
-                      className="py-3 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white font-semibold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                      className={`py-3 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white font-semibold text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-shadow ${
+                        !activeOperation && telemetry.consensusSignal === 'CALL'
+                          ? 'ring-2 ring-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
+                          : ''
+                      }`}
                     >
                       <ArrowUpRight className="w-4 h-4" />
                       Entrada Compra
@@ -910,7 +1054,11 @@ export function App() {
                       type="button"
                       disabled={Boolean(activeOperation)}
                       onClick={() => void handleManualAction('PUT')}
-                      className="py-3 px-4 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-45 text-white font-semibold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                      className={`py-3 px-4 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-45 text-white font-semibold text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-shadow ${
+                        !activeOperation && telemetry.consensusSignal === 'PUT'
+                          ? 'ring-2 ring-rose-300 shadow-[0_0_16px_rgba(244,63,94,0.45)]'
+                          : ''
+                      }`}
                     >
                       <ArrowDownRight className="w-4 h-4" />
                       Entrada Venda

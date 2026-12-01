@@ -174,7 +174,7 @@ export class BrowserDerivEngine {
     await this.connect();
   }
 
-  public async connect(): Promise<void> {
+  public async connect(forcePublicWs = false): Promise<void> {
     if (this.pingTimer) clearInterval(this.pingTimer);
     if (this.ws) {
       this.ws.onclose = null;
@@ -182,10 +182,10 @@ export class BrowserDerivEngine {
       this.ws = null;
     }
 
-    let wsUrl = 'wss://ws.derivws.com/websockets/v3?app_id=1089';
+    let wsUrl = 'wss://api.derivws.com/trading/v1/options/ws/public';
     let isPatAuthorized = false;
 
-    if (this.token.startsWith('pat_')) {
+    if (!forcePublicWs && this.token.startsWith('pat_')) {
       try {
         const appHeader = this.appId || '34YIWVvmbL4jHXAqOHX1A';
         const accRes = await fetch('https://api.derivws.com/trading/v1/options/accounts', {
@@ -235,22 +235,27 @@ export class BrowserDerivEngine {
         }
       } catch {
         this.snapshot.deriv.authMessage =
-          'Feed Deriv ao vivo ativo. Para token PAT no navegador, use o servidor ou um token API padrão Deriv.';
+          'Feed Deriv ao vivo ativo. Para conectar token PAT neste endereço, verifique as permissões do app ou token.';
       }
-    } else if (this.token) {
-      const numericAppId = /^\d+$/.test(this.appId) ? this.appId : '1089';
-      wsUrl = `wss://ws.derivws.com/websockets/v3?app_id=${numericAppId}`;
+    } else if (!forcePublicWs && this.token) {
+      const numericAppId = /^\d+$/.test(this.appId) ? this.appId : '';
+      wsUrl = numericAppId
+        ? `wss://ws.derivws.com/websockets/v3?app_id=${numericAppId}`
+        : 'wss://api.derivws.com/trading/v1/options/ws/public';
     }
 
+    let didOpen = false;
     const ws = new WebSocket(wsUrl);
     this.ws = ws;
 
     ws.onopen = async () => {
+      didOpen = true;
       this.snapshot.deriv.wsConnected = true;
       if (isPatAuthorized) {
         this.snapshot.deriv.authorized = true;
         this.snapshot.deriv.authStatus = 'connected';
         this.snapshot.deriv.authMessage = `Conectado na Deriv (${this.snapshot.deriv.activeLoginId})`;
+        void this.sendRaw({ balance: 1, subscribe: 1 }).catch(() => {});
       } else if (this.token && !this.token.startsWith('pat_')) {
         try {
           const authRes = await this.sendRaw({ authorize: this.token });
@@ -279,8 +284,10 @@ export class BrowserDerivEngine {
       }
 
       this.emit();
-      await this.loadActiveSymbols();
-      await this.subscribeSymbol(this.snapshot.robotConfig.symbol);
+      void Promise.allSettled([
+        this.subscribeSymbol(this.snapshot.robotConfig.symbol),
+        this.loadActiveSymbols(),
+      ]);
 
       this.pingTimer = setInterval(() => {
         if (this.ws?.readyState === WebSocket.OPEN) {
@@ -346,10 +353,22 @@ export class BrowserDerivEngine {
       }
     };
 
+    ws.onerror = () => {
+      this.snapshot.deriv.wsConnected = false;
+      this.snapshot.deriv.authMessage = 'Reconectando ao feed ao vivo Deriv...';
+      this.emit();
+    };
+
     ws.onclose = () => {
       this.snapshot.deriv.wsConnected = false;
       this.emit();
       if (this.started) {
+        if (!didOpen && wsUrl.includes('ws.derivws.com')) {
+          this.reconnectTimer = setTimeout(() => {
+            void this.connect(true);
+          }, 500);
+          return;
+        }
         this.reconnectTimer = setTimeout(() => {
           void this.connect();
         }, 3000);
@@ -377,19 +396,21 @@ export class BrowserDerivEngine {
 
   private async loadActiveSymbols(): Promise<void> {
     try {
-      const res = await this.sendRaw({ active_symbols: 'brief', product_type: 'basic' });
+      const res = await this.sendRaw({ active_symbols: 'full' });
       const raw: any[] = Array.isArray(res.active_symbols) ? res.active_symbols : [];
       if (raw.length > 0) {
-        this.snapshot.symbols = raw.map((s) => ({
-          symbol: String(s.symbol),
-          displayName: String(s.display_name || s.symbol),
-          market: String(s.market || ''),
-          marketDisplay: String(s.market_display_name || s.market || ''),
-          submarket: String(s.submarket || ''),
-          submarketDisplay: String(s.submarket_display_name || s.submarket || ''),
-          exchangeOpen: Boolean(s.exchange_is_open),
-          pip: Number(s.pip || 0.01),
-        }));
+        this.snapshot.symbols = raw
+          .filter((s) => s.is_trading_suspended !== 1)
+          .map((s) => ({
+            symbol: String(s.underlying_symbol || s.symbol),
+            displayName: String(s.underlying_symbol_name || s.display_name || s.symbol),
+            market: String(s.market || ''),
+            marketDisplay: String(s.market_display_name || s.market || ''),
+            submarket: String(s.submarket || ''),
+            submarketDisplay: String(s.submarket_display_name || s.submarket || ''),
+            exchangeOpen: s.exchange_is_open === 1 || s.exchange_is_open === true,
+            pip: Number(s.pip_size || s.pip || 0.01),
+          }));
         this.emit();
       }
     } catch {
@@ -411,33 +432,37 @@ export class BrowserDerivEngine {
       this.tickSubId = null;
     }
 
-    try {
-      const cRes = await this.sendRaw({
+    const [candlesRes, ticksRes] = await Promise.allSettled([
+      this.sendRaw({
         ticks_history: symbol,
         adjust_start_time: 1,
         count: 60,
         end: 'latest',
         granularity: 60,
         style: 'candles',
-      });
-      if (Array.isArray(cRes.candles)) {
-        this.snapshot.candles = cRes.candles.map((c: any) => ({
-          epoch: Number(c.epoch),
-          open: Number(c.open),
-          high: Number(c.high),
-          low: Number(c.low),
-          close: Number(c.close),
-        }));
-      }
-
-      const tRes = await this.sendRaw({
+      }),
+      this.sendRaw({
         ticks_history: symbol,
         adjust_start_time: 1,
         count: 100,
         end: 'latest',
         style: 'ticks',
         subscribe: 1,
-      });
+      }),
+    ]);
+
+    if (candlesRes.status === 'fulfilled' && Array.isArray(candlesRes.value?.candles)) {
+      this.snapshot.candles = candlesRes.value.candles.map((c: any) => ({
+        epoch: Number(c.epoch),
+        open: Number(c.open),
+        high: Number(c.high),
+        low: Number(c.low),
+        close: Number(c.close),
+      }));
+    }
+
+    if (ticksRes.status === 'fulfilled') {
+      const tRes = ticksRes.value;
       if (tRes.subscription?.id) {
         this.tickSubId = String(tRes.subscription.id);
       }
@@ -456,10 +481,32 @@ export class BrowserDerivEngine {
         };
       });
       this.snapshot.ticks = loaded;
-      this.refreshTelemetry();
-    } catch {
-      this.emit();
+
+      // Build fallback 1m candles from tick stream if candles endpoint returned empty
+      if (this.snapshot.candles.length === 0 && loaded.length > 0) {
+        const byMinute = new Map<number, CandlePoint>();
+        for (const t of loaded) {
+          const bucket = Math.floor(t.epoch / 60) * 60;
+          const existing = byMinute.get(bucket);
+          if (!existing) {
+            byMinute.set(bucket, {
+              epoch: bucket,
+              open: t.quote,
+              high: t.quote,
+              low: t.quote,
+              close: t.quote,
+            });
+          } else {
+            existing.high = Math.max(existing.high, t.quote);
+            existing.low = Math.min(existing.low, t.quote);
+            existing.close = t.quote;
+          }
+        }
+        this.snapshot.candles = Array.from(byMinute.values()).slice(-60);
+      }
     }
+
+    this.refreshTelemetry();
   }
 
   private updateLastCandle(tick: TickPoint): void {
