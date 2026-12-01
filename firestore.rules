@@ -141,21 +141,25 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId) && isValidUserPublic(incoming(), userId)
         && incoming().uid == existing().uid
-        && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'displayName', 'preferredMode', 'activeSymbol',
-            'accessStatus', 'trialStartedAt', 'accessApprovedAt', 'updatedAt'
-          ]))
+          (isAdmin()
+            && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'preferredMode', 'activeSymbol',
+              'accessStatus', 'trialStartedAt', 'accessApprovedAt', 'createdAt', 'updatedAt'
+            ]))
           || (isOwner(userId) && (
-            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredMode', 'activeSymbol', 'updatedAt'])
-            || (!('trialStartedAt' in existing())
+            ('createdAt' in existing()
+              && incoming().createdAt == existing().createdAt
+              && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredMode', 'activeSymbol', 'updatedAt']))
+            || ((!('trialStartedAt' in existing()) || !('createdAt' in existing()))
               && incoming().accessStatus == 'trial'
               && incoming().trialStartedAt == request.time
+              && (!('createdAt' in existing()) ? incoming().createdAt == request.time : incoming().createdAt == existing().createdAt)
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'displayName', 'preferredMode', 'activeSymbol',
-                'accessStatus', 'trialStartedAt', 'updatedAt'
+                'accessStatus', 'trialStartedAt', 'createdAt', 'updatedAt'
               ]))
           ))
         );

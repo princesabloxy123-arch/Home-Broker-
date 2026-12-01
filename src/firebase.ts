@@ -160,12 +160,21 @@ export async function ensureClientProfileDocs(
   user: User,
   preferredMode: 'demo' | 'real',
   activeSymbol: string
-): Promise<void> {
+): Promise<ClientAccessRecord> {
   const userPath = `users/${user.uid}`;
   const privatePath = `users/${user.uid}/private/info`;
   const displayName = (user.displayName || user.email?.split('@')[0] || 'Cliente Forex').slice(0, 100);
   const safeSymbol = /^[a-zA-Z0-9_\-]{2,32}$/.test(activeSymbol) ? activeSymbol : 'R_100';
   const isAdminUser = await checkIsAdminUser(user.uid, user.email);
+
+  let resolvedRecord: ClientAccessRecord = {
+    uid: user.uid,
+    displayName,
+    accessStatus: isAdminUser ? 'approved' : 'trial',
+    trialStartedAtMs: Date.now(),
+    accessApprovedAtMs: null,
+    isAdmin: isAdminUser,
+  };
 
   try {
     const userRef = doc(db, 'users', user.uid);
@@ -183,15 +192,24 @@ export async function ensureClientProfileDocs(
       });
     } else {
       const existingData = snap.data() || {};
-      if (!existingData.trialStartedAt) {
-        await updateDoc(userRef, {
+      const needsTrial = !existingData.trialStartedAt;
+      const needsCreatedAt = !existingData.createdAt;
+
+      if (needsTrial || needsCreatedAt) {
+        const updatePayload: Record<string, unknown> = {
           displayName,
           preferredMode,
           activeSymbol: safeSymbol,
-          accessStatus: 'trial',
-          trialStartedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (needsTrial) {
+          updatePayload.accessStatus = isAdminUser ? 'approved' : 'trial';
+          updatePayload.trialStartedAt = serverTimestamp();
+        }
+        if (needsCreatedAt) {
+          updatePayload.createdAt = serverTimestamp();
+        }
+        await updateDoc(userRef, updatePayload);
       } else {
         await updateDoc(userRef, {
           displayName,
@@ -199,6 +217,15 @@ export async function ensureClientProfileDocs(
           activeSymbol: safeSymbol,
           updatedAt: serverTimestamp(),
         });
+      }
+
+      const freshSnap = await getDoc(userRef);
+      if (freshSnap.exists()) {
+        resolvedRecord = parseAccessRecord(
+          user.uid,
+          freshSnap.data() as Record<string, unknown>,
+          isAdminUser
+        );
       }
     }
   } catch (error) {
@@ -226,6 +253,8 @@ export async function ensureClientProfileDocs(
       handleFirestoreError(error, OperationType.WRITE, privatePath);
     }
   }
+
+  return resolvedRecord;
 }
 
 export function subscribeClientAccess(

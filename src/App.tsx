@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
+  ADMIN_EMAIL,
   adminSetClientAccess,
   auth,
   clearClientOperations,
@@ -25,6 +26,7 @@ import {
   ClientAccessStatus,
   DerivConnectionState,
   DerivSymbolInfo,
+  ForexOptionSpec,
   ForexRobotConfig,
   IntelligenceId,
   TickPoint,
@@ -41,10 +43,172 @@ import {
   Clock,
   LogOut,
   Power,
+  RefreshCw,
   XCircle,
 } from 'lucide-react';
 
 type WorkspaceTab = 'mesa' | 'robo' | 'resultados' | 'conta';
+
+const FALLBACK_FOREX_OPTIONS: ForexOptionSpec[] = [
+  {
+    id: 'scalping_pip',
+    name: 'Scalping Pip Rápido',
+    tagline: 'Ganhos curtos de alta frequência',
+    description: 'Captura micro-impulsos consecutivos com saída ágil ao atingir o alvo.',
+    defaultTakeProfitPct: 10,
+    defaultStopLossPct: 8,
+    defaultDurationTicks: 6,
+    recommendedIntelligences: ['valkyrie_flow', 'nexus_volatility', 'apex_exit', 'aegis_risk'],
+  },
+  {
+    id: 'trend_breakout',
+    name: 'Tendência Macro & Rompimento',
+    tagline: 'Acompanha rompimento direcional forte',
+    description: 'Opera a favor da quebra de máxima ou mínima do canal.',
+    defaultTakeProfitPct: 18,
+    defaultStopLossPct: 12,
+    defaultDurationTicks: 10,
+    recommendedIntelligences: ['sentinel_trend', 'atlas_breakout', 'chronos_candle', 'aegis_risk'],
+  },
+  {
+    id: 'london_ny_reversal',
+    name: 'Reversão Londres / Nova York',
+    tagline: 'Retorno após esticamento extremo',
+    description: 'Identifica exaustão de movimento e entra na virada de fluxo.',
+    defaultTakeProfitPct: 14,
+    defaultStopLossPct: 9,
+    defaultDurationTicks: 8,
+    recommendedIntelligences: ['chronos_candle', 'orion_pullback', 'aegis_risk', 'apex_exit'],
+  },
+  {
+    id: 'ema_pullback',
+    name: 'Pullback de Média Móvel (EMA)',
+    tagline: 'Entrada na retomada da tendência',
+    description: 'Aguarda recuo curto até a EMA rápida e dispara na continuação.',
+    defaultTakeProfitPct: 15,
+    defaultStopLossPct: 10,
+    defaultDurationTicks: 9,
+    recommendedIntelligences: ['sentinel_trend', 'orion_pullback', 'valkyrie_flow', 'apex_exit'],
+  },
+  {
+    id: 'volatility_breakout',
+    name: 'Breakout de Sessão & Volatilidade',
+    tagline: 'Explosão de liquidez e amplitude',
+    description: 'Filtra mercados laterais e autoriza operação quando o preço acelera.',
+    defaultTakeProfitPct: 20,
+    defaultStopLossPct: 12,
+    defaultDurationTicks: 8,
+    recommendedIntelligences: ['nexus_volatility', 'atlas_breakout', 'valkyrie_flow', 'aegis_risk'],
+  },
+  {
+    id: 'smart_trailing',
+    name: 'Trailing Stop Inteligente (WIN)',
+    tagline: 'Trava o lucro progressivamente',
+    description: 'Sobe o piso de saída conforme o lucro avança para travar o WIN.',
+    defaultTakeProfitPct: 22,
+    defaultStopLossPct: 9,
+    defaultDurationTicks: 10,
+    recommendedIntelligences: ['sentinel_trend', 'aegis_risk', 'apex_exit', 'chronos_candle'],
+  },
+];
+
+function createFallbackSnapshot(): BrokerSnapshot {
+  return {
+    deriv: {
+      wsConnected: false,
+      authorized: false,
+      authStatus: 'authorizing',
+      authMessage: 'Aguardando conexão com o servidor de operações Deriv...',
+      email: '',
+      accountId: '',
+      appId: '',
+      tokenMasked: 'Conectando...',
+      activeLoginId: '',
+      activeMode: 'demo',
+      demoBalance: 0,
+      realBalance: 0,
+      accounts: [],
+      autoReconnect: true,
+      lastSyncEpoch: Math.floor(Date.now() / 1000),
+      openPositionsCount: 0,
+      lastOrderError: null,
+    },
+    robotConfig: {
+      forexOptionId: 'scalping_pip',
+      symbol: 'R_100',
+      stakeUsd: 5,
+      multiplierValue: 100,
+      durationTicks: 10,
+      takeProfitPct: 12,
+      stopLossPct: 10,
+      autoRunning: false,
+      activeIntelligenceIds: [
+        'sentinel_trend',
+        'valkyrie_flow',
+        'chronos_candle',
+        'aegis_risk',
+        'atlas_breakout',
+        'orion_pullback',
+        'nexus_volatility',
+        'apex_exit',
+      ],
+      contractEngine: 'multiplier',
+    },
+    forexOptions: FALLBACK_FOREX_OPTIONS,
+    activeOperation: null,
+    operations: [],
+    ticks: [],
+    candles: [],
+    symbols: [
+      {
+        symbol: 'R_100',
+        displayName: 'Volatility 100 Index',
+        market: 'synthetic_index',
+        marketDisplay: 'Índices Sintéticos',
+        submarket: 'random_index',
+        submarketDisplay: 'Volatility',
+        exchangeOpen: true,
+        pip: 0.01,
+      },
+      {
+        symbol: 'frxEURUSD',
+        displayName: 'EUR/USD',
+        market: 'forex',
+        marketDisplay: 'Forex',
+        submarket: 'major_pairs',
+        submarketDisplay: 'Pares Principais',
+        exchangeOpen: true,
+        pip: 0.0001,
+      },
+    ],
+    telemetry: {
+      forexOptionId: 'scalping_pip',
+      forexOptionName: 'Scalping Pip Rápido',
+      consensusSignal: 'AGUARDANDO',
+      consensusStrengthPct: 0,
+      enabledCount: 8,
+      callVotes: 0,
+      putVotes: 0,
+      neutralVotes: 8,
+      emaFast: 0,
+      emaSlow: 0,
+      channelHigh: 0,
+      channelLow: 0,
+      volatilityPipSpan: 0,
+      lastDecisionNote: 'Aguardando fluxo de ticks do servidor Deriv.',
+      intelligences: [
+        { id: 'sentinel_trend', name: 'Sentinel Trend', role: 'Tendência Macro', description: 'EMA 5/14', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
+        { id: 'valkyrie_flow', name: 'Valkyrie Flow', role: 'Fluxo de Liquidez', description: 'Pressão de ticks', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
+        { id: 'chronos_candle', name: 'Chronos Candle', role: 'Leitura de Velas', description: 'Corpo e pavios', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
+        { id: 'aegis_risk', name: 'Aegis Risk', role: 'Escudo Anti-Loss', description: 'Proteção de stop', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
+        { id: 'atlas_breakout', name: 'Atlas Breakout', role: 'Rompimento', description: 'Canal de 8 ticks', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
+        { id: 'orion_pullback', name: 'Orion Pullback', role: 'Pullback', description: 'Recuo na média', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
+        { id: 'nexus_volatility', name: 'Nexus Volatility', role: 'Volatilidade', description: 'Filtro de spread', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
+        { id: 'apex_exit', name: 'Apex Exit', role: 'Realização WIN', description: 'Trailing stop', enabled: true, signal: 'NEUTRAL', confidencePct: 50, reason: 'Aguardando ticks' },
+      ],
+    },
+  };
+}
 
 function formatPrice(p: number): string {
   if (!Number.isFinite(p) || p === 0) return '—';
@@ -66,13 +230,16 @@ export function App() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [clientAccess, setClientAccess] = useState<ClientAccessRecord | null>(null);
+  const [accessSyncError, setAccessSyncError] = useState<string | null>(null);
+  const [accessRetryCounter, setAccessRetryCounter] = useState(0);
   const [adminClients, setAdminClients] = useState<ClientAccessRecord[]>([]);
   const [checkingAccess, setCheckingAccess] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [trialNoticeDismissed, setTrialNoticeDismissed] = useState(false);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('mesa');
-  const [snapshot, setSnapshot] = useState<BrokerSnapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<BrokerSnapshot>(() => createFallbackSnapshot());
+  const [backendAvailable, setBackendAvailable] = useState(true);
   const [cloudOperations, setCloudOperations] = useState<TradeOperationRecord[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
   const [lastClosedNotice, setLastClosedNotice] = useState<TradeOperationRecord | null>(null);
@@ -85,6 +252,7 @@ export function App() {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setTrialNoticeDismissed(false);
+      setAccessSyncError(null);
       if (!currentUser) {
         setClientAccess(null);
         setAdminClients([]);
@@ -101,7 +269,7 @@ export function App() {
     return () => clearInterval(timer);
   }, [user?.uid]);
 
-  // 3. Load initial broker state & open live WebSocket
+  // 3. Load initial broker state & open live WebSocket (non-blocking if static host)
   useEffect(() => {
     let ws: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -110,86 +278,96 @@ export function App() {
     const loadHttp = async () => {
       try {
         const res = await fetch('/api/state');
-        if (res.ok) {
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
           const data = (await res.json()) as BrokerSnapshot;
-          if (!disposed) setSnapshot(data);
+          if (!disposed) {
+            setSnapshot(data);
+            setBackendAvailable(true);
+          }
+        } else if (!disposed) {
+          setBackendAvailable(false);
         }
       } catch {
-        // Retry via WS
+        if (!disposed) setBackendAvailable(false);
       }
     };
 
     const connectWs = () => {
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+      try {
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        ws = new WebSocket(`${proto}//${window.location.host}/ws`);
 
-      ws.onmessage = (evt) => {
-        try {
-          const msg = JSON.parse(evt.data);
-          const { type, payload } = msg;
+        ws.onmessage = (evt) => {
+          try {
+            const msg = JSON.parse(evt.data);
+            const { type, payload } = msg;
 
-          if (type === 'snapshot') {
-            setSnapshot(payload as BrokerSnapshot);
-            return;
-          }
-
-          setSnapshot((prev) => {
-            if (!prev) return prev;
-            switch (type) {
-              case 'tick': {
-                const tick = payload as TickPoint;
-                const nextTicks = [...prev.ticks, tick].slice(-120);
-                return { ...prev, ticks: nextTicks };
-              }
-              case 'ticks':
-                return { ...prev, ticks: payload as TickPoint[] };
-              case 'candles':
-                return { ...prev, candles: payload as CandlePoint[] };
-              case 'connection':
-                return { ...prev, deriv: payload as DerivConnectionState };
-              case 'symbols':
-                return { ...prev, symbols: payload as DerivSymbolInfo[] };
-              case 'robot:config':
-                return { ...prev, robotConfig: payload as ForexRobotConfig };
-              case 'telemetry:update':
-                return { ...prev, telemetry: payload as AgentConsensusTelemetry };
-              case 'operation:opened':
-              case 'operation:updated':
-                return {
-                  ...prev,
-                  activeOperation: payload as ActiveForexOperation | null,
-                };
-              case 'operation:closed': {
-                const closed = payload as TradeOperationRecord;
-                setLastClosedNotice(closed);
-                if (userRef.current) {
-                  void persistTradeOperation(userRef.current.uid, closed);
-                }
-                return {
-                  ...prev,
-                  activeOperation: null,
-                  operations: [closed, ...prev.operations.filter((o) => o.id !== closed.id)].slice(0, 120),
-                };
-              }
-              case 'operations:sync':
-                return {
-                  ...prev,
-                  operations: payload as TradeOperationRecord[],
-                };
-              default:
-                return prev;
+            if (type === 'snapshot') {
+              setBackendAvailable(true);
+              setSnapshot(payload as BrokerSnapshot);
+              return;
             }
-          });
-        } catch {
-          // Ignore malformed frame
-        }
-      };
 
-      ws.onclose = () => {
-        if (!disposed) {
-          reconnectTimer = setTimeout(connectWs, 2000);
-        }
-      };
+            setSnapshot((prev) => {
+              switch (type) {
+                case 'tick': {
+                  const tick = payload as TickPoint;
+                  const nextTicks = [...prev.ticks, tick].slice(-120);
+                  return { ...prev, ticks: nextTicks };
+                }
+                case 'ticks':
+                  return { ...prev, ticks: payload as TickPoint[] };
+                case 'candles':
+                  return { ...prev, candles: payload as CandlePoint[] };
+                case 'connection':
+                  return { ...prev, deriv: payload as DerivConnectionState };
+                case 'symbols':
+                  return { ...prev, symbols: payload as DerivSymbolInfo[] };
+                case 'robot:config':
+                  return { ...prev, robotConfig: payload as ForexRobotConfig };
+                case 'telemetry:update':
+                  return { ...prev, telemetry: payload as AgentConsensusTelemetry };
+                case 'operation:opened':
+                case 'operation:updated':
+                  return {
+                    ...prev,
+                    activeOperation: payload as ActiveForexOperation | null,
+                  };
+                case 'operation:closed': {
+                  const closed = payload as TradeOperationRecord;
+                  setLastClosedNotice(closed);
+                  if (userRef.current) {
+                    void persistTradeOperation(userRef.current.uid, closed).catch(() => {});
+                  }
+                  return {
+                    ...prev,
+                    activeOperation: null,
+                    operations: [closed, ...prev.operations.filter((o) => o.id !== closed.id)].slice(0, 120),
+                  };
+                }
+                case 'operations:sync':
+                  return {
+                    ...prev,
+                    operations: payload as TradeOperationRecord[],
+                  };
+                default:
+                  return prev;
+              }
+            });
+          } catch {
+            // Ignore malformed frame
+          }
+        };
+
+        ws.onclose = () => {
+          if (!disposed) {
+            reconnectTimer = setTimeout(connectWs, 4000);
+          }
+        };
+      } catch {
+        // Ignore WS failure on static host
+      }
     };
 
     void loadHttp();
@@ -210,53 +388,136 @@ export function App() {
     }
 
     let cancelled = false;
-    const mode = snapshot?.deriv.activeMode || 'demo';
-    const sym = snapshot?.robotConfig.symbol || 'R_100';
+    setAccessSyncError(null);
+    const mode = snapshot.deriv.activeMode || 'demo';
+    const sym = snapshot.robotConfig.symbol || 'R_100';
 
-    let unsubAccess: (() => void) | undefined;
     let unsubAdmin: (() => void) | undefined;
 
-    void ensureClientProfileDocs(user, mode, sym).then(() => {
+    // Timeout guard so UI never hangs indefinitely during Firestore handshake
+    const timeoutGuard = setTimeout(() => {
       if (cancelled) return;
-      unsubAccess = subscribeClientAccess(user, (rec) => {
-        if (!cancelled) {
-          setClientAccess(rec);
-          if (rec.isAdmin && !unsubAdmin) {
-            unsubAdmin = subscribeAllClientsForAdmin((list) => {
-              if (!cancelled) setAdminClients(list);
-            });
-          }
+      setClientAccess((prev) => {
+        if (prev) return prev;
+        if (user.email?.toLowerCase() === ADMIN_EMAIL) {
+          return {
+            uid: user.uid,
+            displayName: user.displayName || 'Administrador',
+            accessStatus: 'approved',
+            trialStartedAtMs: Date.now(),
+            accessApprovedAtMs: Date.now(),
+            isAdmin: true,
+          };
         }
+        setAccessSyncError(
+          'A verificação no banco de dados demorou mais que o esperado. Verifique sua conexão e tente novamente.'
+        );
+        return prev;
       });
-    });
+    }, 7000);
 
-    void loadClientRobotConfig(user.uid).then((savedCfg) => {
-      if (cancelled || !savedCfg) return;
-      void fetch('/api/robot/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(savedCfg),
+    // Subscribe to real-time access immediately
+    const unsubAccess = subscribeClientAccess(
+      user,
+      (rec) => {
+        if (cancelled) return;
+        clearTimeout(timeoutGuard);
+        setAccessSyncError(null);
+        setClientAccess(rec);
+        if (rec.isAdmin && !unsubAdmin) {
+          unsubAdmin = subscribeAllClientsForAdmin(
+            (list) => {
+              if (!cancelled) setAdminClients(list);
+            },
+            () => {
+              // Ignore transient list errors
+            }
+          );
+        }
+      },
+      (err) => {
+        if (cancelled) return;
+        clearTimeout(timeoutGuard);
+        setAccessSyncError(
+          err.message.includes('offline')
+            ? 'Cliente sem conexão com o banco de dados. Verifique sua internet.'
+            : 'Não foi possível validar seu acesso no banco de dados. Confirme se seu e-mail está verificado ou tente novamente.'
+        );
+      }
+    );
+
+    // Ensure profile & 2h trial doc exists (resolves directly into clientAccess as well)
+    void ensureClientProfileDocs(user, mode, sym)
+      .then((rec) => {
+        if (cancelled) return;
+        clearTimeout(timeoutGuard);
+        setAccessSyncError(null);
+        setClientAccess(rec);
+        if (rec.isAdmin && !unsubAdmin) {
+          unsubAdmin = subscribeAllClientsForAdmin(
+            (list) => {
+              if (!cancelled) setAdminClients(list);
+            },
+            () => {}
+          );
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        clearTimeout(timeoutGuard);
+        const msg = err instanceof Error ? err.message : String(err);
+        if (user.email?.toLowerCase() === ADMIN_EMAIL) {
+          setClientAccess({
+            uid: user.uid,
+            displayName: user.displayName || 'Administrador',
+            accessStatus: 'approved',
+            trialStartedAtMs: Date.now(),
+            accessApprovedAtMs: Date.now(),
+            isAdmin: true,
+          });
+          return;
+        }
+        setAccessSyncError(
+          msg.includes('offline')
+            ? 'Banco de dados indisponível (offline). Tente novamente.'
+            : 'Falha ao registrar sessão no banco de dados. Clique em Tentar Novamente.'
+        );
       });
-      if (savedCfg.symbol && snapshot?.robotConfig.symbol && savedCfg.symbol !== snapshot.robotConfig.symbol) {
-        void fetch('/api/deriv/symbol', {
+
+    void loadClientRobotConfig(user.uid)
+      .then((savedCfg) => {
+        if (cancelled || !savedCfg) return;
+        void fetch('/api/robot/config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ symbol: savedCfg.symbol }),
-        });
-      }
-    });
+          body: JSON.stringify(savedCfg),
+        }).catch(() => {});
+        if (savedCfg.symbol && snapshot.robotConfig.symbol && savedCfg.symbol !== snapshot.robotConfig.symbol) {
+          void fetch('/api/deriv/symbol', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ symbol: savedCfg.symbol }),
+          }).catch(() => {});
+        }
+      })
+      .catch(() => {});
 
-    const unsubOps = subscribeClientOperations(user.uid, (ops) => {
-      if (!cancelled) setCloudOperations(ops);
-    });
+    const unsubOps = subscribeClientOperations(
+      user.uid,
+      (ops) => {
+        if (!cancelled) setCloudOperations(ops);
+      },
+      () => {}
+    );
 
     return () => {
       cancelled = true;
-      unsubAccess?.();
+      clearTimeout(timeoutGuard);
+      unsubAccess();
       unsubAdmin?.();
       unsubOps();
     };
-  }, [user?.uid]);
+  }, [user?.uid, accessRetryCounter]);
 
   // Compute 2-hour trial status & lock condition
   const remainingTrialMs = useMemo(() => {
@@ -274,14 +535,14 @@ export function App() {
 
   // Automatically stop robot if 2-hour window expires
   useEffect(() => {
-    if (lockReason && snapshot?.robotConfig.autoRunning) {
+    if (lockReason && snapshot.robotConfig.autoRunning) {
       void fetch('/api/robot/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ autoRunning: false }),
-      });
+      }).catch(() => {});
     }
-  }, [lockReason, snapshot?.robotConfig.autoRunning]);
+  }, [lockReason, snapshot.robotConfig.autoRunning]);
 
   const handleGoogleSignIn = async () => {
     setAuthLoading(true);
@@ -326,53 +587,69 @@ export function App() {
     }
   ) => {
     setActionError(null);
-    const res = await fetch('/api/robot/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    });
-    const data = await res.json();
-    if (data.ok && user) {
-      await saveClientRobotConfig(user.uid, data.robotConfig as ForexRobotConfig);
+    try {
+      const res = await fetch('/api/robot/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const data = await res.json();
+      if (data.ok && user) {
+        await saveClientRobotConfig(user.uid, data.robotConfig as ForexRobotConfig);
+      }
+    } catch {
+      setActionError('Servidor de operações indisponível neste endereço.');
     }
   };
 
   const toggleIntelligence = async (intelligenceId: IntelligenceId, enabled: boolean) => {
     setActionError(null);
-    const res = await fetch('/api/robot/intelligences/toggle', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ intelligenceId, enabled }),
-    });
-    const data = await res.json();
-    if (data.ok && user) {
-      await saveClientRobotConfig(user.uid, data.robotConfig as ForexRobotConfig);
+    try {
+      const res = await fetch('/api/robot/intelligences/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ intelligenceId, enabled }),
+      });
+      const data = await res.json();
+      if (data.ok && user) {
+        await saveClientRobotConfig(user.uid, data.robotConfig as ForexRobotConfig);
+      }
+    } catch {
+      setActionError('Servidor de operações indisponível neste endereço.');
     }
   };
 
   const handleManualAction = async (action: 'CALL' | 'PUT' | 'EXIT') => {
     setActionError(null);
-    const res = await fetch('/api/trade/manual', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action }),
-    });
-    const data = await res.json();
-    if (!data.ok) {
-      setActionError(data.error || 'Falha ao enviar ordem.');
+    try {
+      const res = await fetch('/api/trade/manual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        setActionError(data.error || 'Falha ao enviar ordem.');
+      }
+    } catch {
+      setActionError('Servidor de operações indisponível neste endereço.');
     }
   };
 
   const handleChangeSymbol = async (symbol: string) => {
     setActionError(null);
-    const res = await fetch('/api/deriv/symbol', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ symbol }),
-    });
-    const data = await res.json();
-    if (data.ok && user) {
-      await saveClientRobotConfig(user.uid, data.robotConfig as ForexRobotConfig);
+    try {
+      const res = await fetch('/api/deriv/symbol', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbol }),
+      });
+      const data = await res.json();
+      if (data.ok && user) {
+        await saveClientRobotConfig(user.uid, data.robotConfig as ForexRobotConfig);
+      }
+    } catch {
+      setActionError('Servidor de operações indisponível neste endereço.');
     }
   };
 
@@ -399,7 +676,7 @@ export function App() {
   };
 
   const handleClearOperations = async () => {
-    await fetch('/api/operations/clear', { method: 'POST' });
+    await fetch('/api/operations/clear', { method: 'POST' }).catch(() => {});
     if (user) {
       await clearClientOperations(user.uid);
     }
@@ -409,16 +686,16 @@ export function App() {
   const mergedOperations = useMemo(() => {
     const map = new Map<string, TradeOperationRecord>();
     for (const op of cloudOperations) map.set(op.id, op);
-    for (const op of snapshot?.operations || []) {
+    for (const op of snapshot.operations) {
       if (!map.has(op.id)) map.set(op.id, op);
     }
     return Array.from(map.values()).sort(
       (a, b) => (b.exitAt || b.timestamp) - (a.exitAt || a.timestamp)
     );
-  }, [cloudOperations, snapshot?.operations]);
+  }, [cloudOperations, snapshot.operations]);
 
   const sortedSymbols = useMemo(() => {
-    const list = snapshot?.symbols || [];
+    const list = snapshot.symbols || [];
     return [...list].sort((a, b) => {
       const aForex = a.market === 'forex' || a.market === 'commodities' ? 0 : 1;
       const bForex = b.market === 'forex' || b.market === 'commodities' ? 0 : 1;
@@ -426,7 +703,7 @@ export function App() {
       if (a.exchangeOpen !== b.exchangeOpen) return a.exchangeOpen ? -1 : 1;
       return a.displayName.localeCompare(b.displayName);
     });
-  }, [snapshot?.symbols]);
+  }, [snapshot.symbols]);
 
   if (!authReady) {
     return (
@@ -448,8 +725,36 @@ export function App() {
 
   if (!clientAccess) {
     return (
-      <div className="min-h-screen bg-[#0B0F17] text-slate-300 flex items-center justify-center text-sm">
-        Validando tempo de acesso do cliente no banco de dados...
+      <div className="min-h-screen bg-[#0B0F17] text-slate-200 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-[#111827] border border-slate-800 rounded-xl p-6 space-y-4">
+          <h2 className="text-base font-semibold text-white">
+            {accessSyncError ? 'Falha ao Validar Sessão' : 'Abrindo Sessão do Cliente...'}
+          </h2>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            {accessSyncError ||
+              `Conectado como ${user.email || user.displayName || 'cliente'}. Sincronizando janela de acesso de 2 horas no banco de dados...`}
+          </p>
+          <div className="flex items-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setAccessSyncError(null);
+                setAccessRetryCounter((n) => n + 1);
+              }}
+              className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Tentar Novamente
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="px-4 py-2 rounded-lg bg-[#0D131F] border border-slate-700 hover:border-slate-500 text-slate-300 text-xs font-medium cursor-pointer"
+            >
+              Voltar ao Login
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -470,14 +775,6 @@ export function App() {
         onCheckAccess={() => void handleVerifyAccess()}
         onSignOut={() => void handleSignOut()}
       />
-    );
-  }
-
-  if (!snapshot) {
-    return (
-      <div className="min-h-screen bg-[#0B0F17] text-slate-300 flex items-center justify-center text-sm">
-        Conectando mesa Forex à Deriv...
-      </div>
     );
   }
 
@@ -556,6 +853,12 @@ export function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-8 py-6 space-y-6">
+        {!backendAvailable && (
+          <div className="rounded-xl border border-slate-700 bg-[#111827] px-4 py-3 text-xs text-slate-300">
+            Motor de ordens Deriv não detectado neste endereço estático. Para operar em tempo real com sua API e Token Deriv conectados, utilize o servidor completo da plataforma.
+          </div>
+        )}
+
         {/* 2-Hour Usage Notification right after Firebase login */}
         {isTrialUser && !trialNoticeDismissed && (
           <div className="rounded-xl border border-amber-500/40 bg-[#171B26] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
